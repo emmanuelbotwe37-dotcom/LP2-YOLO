@@ -1,0 +1,8 @@
+path: ~/martin/VisDrone/datasets/uavdt_yolo
+train: images/train
+val: val_no_M0701.txt
+nc: 3
+names:
+- car
+- truck
+- bus
