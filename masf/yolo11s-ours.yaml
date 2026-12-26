@@ -1,0 +1,52 @@
+# YOLOv11s-OURS: efficiency-oriented small-object detector.
+# Derived from MASF-YOLO-s by two evidence-driven changes:
+#   (1) DASI removed (measured 13.5% compute for +0.4 mAP, within noise).
+#   (2) stride-4 detection head replaced by P2Inject (high-res detail injection into P3).
+# MFAM (backbone) and IEMA (neck) retained identical to MASF for a clean ablation.
+# Detection at P3/P4/P5 (3 scales). Requires register_masf_modules() before build.
+nc: 10
+scales:
+  s: [0.50, 0.50, 1024]
+
+backbone:
+  - [-1, 1, Conv, [64, 3, 2]]            # 0-P1/2
+  - [-1, 1, Conv, [128, 3, 2]]           # 1-P2/4
+  - [-1, 2, C3k2, [256, False, 0.25]]    # 2
+  - [-1, 1, MFAM, [256]]                 # 3   MFAM @ P2  (enhances P2 detail pre-injection)
+  - [-1, 1, Conv, [256, 3, 2]]           # 4-P3/8
+  - [-1, 2, C3k2, [512, False, 0.25]]    # 5
+  - [-1, 1, MFAM, [512]]                 # 6   MFAM @ P3
+  - [-1, 1, Conv, [512, 3, 2]]           # 7-P4/16
+  - [-1, 2, C3k2, [512, True]]           # 8
+  - [-1, 1, MFAM, [512]]                 # 9   MFAM @ P4
+  - [-1, 1, Conv, [1024, 3, 2]]          # 10-P5/32
+  - [-1, 2, C3k2, [1024, True]]          # 11
+  - [-1, 1, SPPF, [1024, 5]]             # 12
+  - [-1, 2, C2PSA, [1024]]               # 13
+  - [-1, 1, MFAM, [1024]]                # 14  MFAM @ P5
+
+head:
+  # ---- top-down (FPN) to P3 (no stride-4 head) ----
+  - [-1, 1, nn.Upsample, [None, 2, "nearest"]]   # 15  (from 14, P5)
+  - [[-1, 9], 1, Concat, [1]]                     # 16  cat P4 (MFAM@9)
+  - [-1, 2, C3k2, [512, False]]                   # 17  td-P4
+  - [-1, 1, nn.Upsample, [None, 2, "nearest"]]    # 18
+  - [[-1, 6], 1, Concat, [1]]                     # 19  cat P3 (MFAM@6)
+  - [-1, 2, C3k2, [256, False]]                   # 20  td-P3
+
+  # ---- P2->P3 detail injection (the contribution) ----
+  - [[3, 20], 1, P2Inject, [256]]                 # 21  inject P2 (MFAM@3) detail into td-P3
+  - [-1, 1, IEMA, [256]]                          # 22  -> Detect (P3)
+
+  # ---- bottom-up (PAN), 3-scale ----
+  - [22, 1, Conv, [256, 3, 2]]                    # 23  down P3 -> P4
+  - [[-1, 17], 1, Concat, [1]]                    # 24  cat td-P4
+  - [-1, 2, C3k2, [512, False]]                   # 25  P4 out
+  - [-1, 1, IEMA, [512]]                          # 26  -> Detect (P4)
+
+  - [-1, 1, Conv, [512, 3, 2]]                    # 27  down P4 -> P5
+  - [[-1, 13], 1, Concat, [1]]                    # 28  cat P5 (C2PSA@13)
+  - [-1, 2, C3k2, [1024, True]]                   # 29  P5 out
+  - [-1, 1, IEMA, [1024]]                         # 30  -> Detect (P5)
+
+  - [[22, 26, 30], 1, Detect, [nc]]               # 31  Detect P3,P4,P5

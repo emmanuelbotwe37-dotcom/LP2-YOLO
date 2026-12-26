@@ -1,0 +1,50 @@
+# YOLOv11s-OURS-v2: efficient small-object detector with a LIGHTWEIGHT stride-4 head.
+# From MASF-YOLO-s: DASI removed; full P2 head replaced by a lightweight top-down-only
+# P2 branch (LiteFuse: depthwise-separable, reduced channels, no bottom-up round-trip,
+# no IEMA at stride-4). MFAM + IEMA(P3/P4/P5) retained. Detection at P2/P3/P4/P5.
+nc: 10
+scales:
+  s: [0.50, 0.50, 1024]
+
+backbone:
+  - [-1, 1, Conv, [64, 3, 2]]            # 0-P1/2
+  - [-1, 1, Conv, [128, 3, 2]]           # 1-P2/4
+  - [-1, 2, C3k2, [256, False, 0.25]]    # 2
+  - [-1, 1, MFAM, [256]]                 # 3   MFAM @ P2
+  - [-1, 1, Conv, [256, 3, 2]]           # 4-P3/8
+  - [-1, 2, C3k2, [512, False, 0.25]]    # 5
+  - [-1, 1, MFAM, [512]]                 # 6   MFAM @ P3
+  - [-1, 1, Conv, [512, 3, 2]]           # 7-P4/16
+  - [-1, 2, C3k2, [512, True]]           # 8
+  - [-1, 1, MFAM, [512]]                 # 9   MFAM @ P4
+  - [-1, 1, Conv, [1024, 3, 2]]          # 10-P5/32
+  - [-1, 2, C3k2, [1024, True]]          # 11
+  - [-1, 1, SPPF, [1024, 5]]             # 12
+  - [-1, 2, C2PSA, [1024]]               # 13
+  - [-1, 1, MFAM, [1024]]                # 14  MFAM @ P5
+
+head:
+  # ---- top-down (FPN) ----
+  - [-1, 1, nn.Upsample, [None, 2, "nearest"]]   # 15  (from 14, P5)
+  - [[-1, 9], 1, Concat, [1]]                     # 16  cat P4 (MFAM@9)
+  - [-1, 2, C3k2, [512, False]]                   # 17  td-P4
+  - [-1, 1, nn.Upsample, [None, 2, "nearest"]]    # 18
+  - [[-1, 6], 1, Concat, [1]]                     # 19  cat P3 (MFAM@6)
+  - [-1, 2, C3k2, [256, False]]                   # 20  td-P3
+
+  # ---- lightweight P2 detection branch (top-down only) ----
+  - [-1, 1, nn.Upsample, [None, 2, "nearest"]]    # 21  td-P3 -> stride-4
+  - [[21, 3], 1, LiteFuse, [96]]                  # 22  DW-sep fuse upsampled-P3 + P2(MFAM@3) -> Detect P2
+
+  # ---- P3 detection + bottom-up (3-scale PAN) ----
+  - [20, 1, IEMA, [256]]                          # 23  IEMA on td-P3 -> Detect P3
+  - [20, 1, Conv, [256, 3, 2]]                    # 24  down td-P3 -> P4
+  - [[-1, 17], 1, Concat, [1]]                    # 25  cat td-P4
+  - [-1, 2, C3k2, [512, False]]                   # 26  P4 out
+  - [-1, 1, IEMA, [512]]                          # 27  -> Detect P4
+  - [-1, 1, Conv, [512, 3, 2]]                    # 28  down P4 -> P5
+  - [[-1, 13], 1, Concat, [1]]                    # 29  cat P5 (C2PSA@13)
+  - [-1, 2, C3k2, [1024, True]]                   # 30  P5 out
+  - [-1, 1, IEMA, [1024]]                         # 31  -> Detect P5
+
+  - [[22, 23, 27, 31], 1, Detect, [nc]]           # 32  Detect P2,P3,P4,P5

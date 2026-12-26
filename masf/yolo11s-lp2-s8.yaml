@@ -1,0 +1,163 @@
+# Stride-8 control generated from yolo11s-masf-nodasi.yaml: the stride-4 branch input (layer 24)
+# is average-pooled 2x2 (layer 37) and predicted at stride 8. All else unchanged.
+nc: 10
+scales:
+  s: [0.5, 0.5, 1024]
+backbone:
+- - -1
+  - 1
+  - Conv
+  - [64, 3, 2]
+- - -1
+  - 1
+  - Conv
+  - [128, 3, 2]
+- - -1
+  - 2
+  - C3k2
+  - [256, false, 0.25]
+- - -1
+  - 1
+  - MFAM
+  - [256]
+- - -1
+  - 1
+  - Conv
+  - [256, 3, 2]
+- - -1
+  - 2
+  - C3k2
+  - [512, false, 0.25]
+- - -1
+  - 1
+  - MFAM
+  - [512]
+- - -1
+  - 1
+  - Conv
+  - [512, 3, 2]
+- - -1
+  - 2
+  - C3k2
+  - [512, true]
+- - -1
+  - 1
+  - MFAM
+  - [512]
+- - -1
+  - 1
+  - Conv
+  - [1024, 3, 2]
+- - -1
+  - 2
+  - C3k2
+  - [1024, true]
+- - -1
+  - 1
+  - SPPF
+  - [1024, 5]
+- - -1
+  - 2
+  - C2PSA
+  - [1024]
+- - -1
+  - 1
+  - MFAM
+  - [1024]
+head:
+- - -1
+  - 1
+  - nn.Upsample
+  - [None, 2, nearest]
+- - [-1, 9]
+  - 1
+  - Concat
+  - [1]
+- - -1
+  - 2
+  - C3k2
+  - [512, false]
+- - -1
+  - 1
+  - nn.Upsample
+  - [None, 2, nearest]
+- - [-1, 6]
+  - 1
+  - Concat
+  - [1]
+- - -1
+  - 2
+  - C3k2
+  - [256, false]
+- - -1
+  - 1
+  - nn.Upsample
+  - [None, 2, nearest]
+- - [-1, 3]
+  - 1
+  - Concat
+  - [1]
+- - -1
+  - 2
+  - C3k2
+  - [128, false]
+- - -1
+  - 1
+  - IEMA
+  - [128]
+- - 23
+  - 1
+  - Conv
+  - [128, 3, 2]
+- - [25, 20]
+  - 1
+  - Concat
+  - [1]
+- - -1
+  - 2
+  - C3k2
+  - [256, false]
+- - -1
+  - 1
+  - IEMA
+  - [256]
+- - 27
+  - 1
+  - Conv
+  - [256, 3, 2]
+- - [29, 17]
+  - 1
+  - Concat
+  - [1]
+- - -1
+  - 2
+  - C3k2
+  - [512, false]
+- - -1
+  - 1
+  - IEMA
+  - [512]
+- - 31
+  - 1
+  - Conv
+  - [512, 3, 2]
+- - [-1, 13]
+  - 1
+  - Concat
+  - [1]
+- - -1
+  - 2
+  - C3k2
+  - [1024, true]
+- - -1
+  - 1
+  - IEMA
+  - [1024]
+- - 24
+  - 1
+  - nn.AvgPool2d
+  - [2, 2]
+- - [37, 28, 32, 36]
+  - 1
+  - Detect
+  - [nc]

@@ -1,0 +1,54 @@
+# MASF-YOLO-s with DASI REMOVED (full stride-4 head kept). Isolates DASI's contribution:
+# each DASI gated-fusion node is replaced by a plain 3-input Concat with identical inputs,
+# so only DASI's selective-gating mechanism is removed. MFAM + IEMA + P2 head unchanged.
+# This is the candidate dominating point (MASF accuracy at lower compute) AND the direct
+# test of the "DASI is redundant" claim. Requires register_masf_modules() before build.
+nc: 10
+scales:
+  s: [0.50, 0.50, 1024]
+
+backbone:
+  - [-1, 1, Conv, [64, 3, 2]]            # 0-P1/2
+  - [-1, 1, Conv, [128, 3, 2]]           # 1-P2/4
+  - [-1, 2, C3k2, [256, False, 0.25]]    # 2
+  - [-1, 1, MFAM, [256]]                 # 3   MFAM @ P2
+  - [-1, 1, Conv, [256, 3, 2]]           # 4-P3/8
+  - [-1, 2, C3k2, [512, False, 0.25]]    # 5
+  - [-1, 1, MFAM, [512]]                 # 6   MFAM @ P3
+  - [-1, 1, Conv, [512, 3, 2]]           # 7-P4/16
+  - [-1, 2, C3k2, [512, True]]           # 8
+  - [-1, 1, MFAM, [512]]                 # 9   MFAM @ P4
+  - [-1, 1, Conv, [1024, 3, 2]]          # 10-P5/32
+  - [-1, 2, C3k2, [1024, True]]          # 11
+  - [-1, 1, SPPF, [1024, 5]]             # 12
+  - [-1, 2, C2PSA, [1024]]               # 13
+  - [-1, 1, MFAM, [1024]]                # 14  MFAM @ P5
+
+head:
+  - [-1, 1, nn.Upsample, [None, 2, "nearest"]]   # 15
+  - [[-1, 9], 1, Concat, [1]]                     # 16  cat P4 (MFAM@9)
+  - [-1, 2, C3k2, [512, False]]                   # 17  td-P4
+  - [-1, 1, nn.Upsample, [None, 2, "nearest"]]    # 18
+  - [[-1, 6], 1, Concat, [1]]                     # 19  cat P3 (MFAM@6)
+  - [-1, 2, C3k2, [256, False]]                   # 20  td-P3
+  - [-1, 1, nn.Upsample, [None, 2, "nearest"]]    # 21
+  - [[-1, 3], 1, Concat, [1]]                     # 22  cat P2 (MFAM@3)
+  - [-1, 2, C3k2, [128, False]]                   # 23  P2/4 out
+  - [-1, 1, IEMA, [128]]                          # 24  -> Detect (P2)
+
+  - [23, 1, Conv, [128, 3, 2]]                    # 25  down P2 -> P3
+  - [[25, 20], 1, Concat, [1]]                     # 26  (was DASI) standard PAN concat
+  - [-1, 2, C3k2, [256, False]]                   # 27  P3 out
+  - [-1, 1, IEMA, [256]]                          # 28  -> Detect (P3)
+
+  - [27, 1, Conv, [256, 3, 2]]                    # 29  down P3 -> P4
+  - [[29, 17], 1, Concat, [1]]                     # 30  (was DASI) standard PAN concat
+  - [-1, 2, C3k2, [512, False]]                   # 31  P4 out
+  - [-1, 1, IEMA, [512]]                          # 32  -> Detect (P4)
+
+  - [31, 1, Conv, [512, 3, 2]]                    # 33  down P4 -> P5
+  - [[-1, 13], 1, Concat, [1]]                    # 34  cat P5
+  - [-1, 2, C3k2, [1024, True]]                   # 35  P5 out
+  - [-1, 1, IEMA, [1024]]                         # 36  -> Detect (P5)
+
+  - [[24, 28, 32, 36], 1, Detect, [nc]]           # 37  Detect P2,P3,P4,P5
